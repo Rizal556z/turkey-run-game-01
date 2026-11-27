@@ -37,6 +37,9 @@ export const EVENT_ESCAPED = 64;
 /** Obstacles and pickups share one pool, allocated once at boot. */
 const POOL_SIZE = 48;
 
+/** Dust puffs kicked up by the turkey's feet, also allocated once. */
+const PARTICLE_POOL = 24;
+
 function overlaps(a, b) {
   return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
 }
@@ -71,10 +74,15 @@ export function createWorld(random) {
   for (let index = 0; index < POOL_SIZE; index += 1) {
     things.push({ active: false, kind: KIND_OVEN, x: 0, y: 0, width: 0, height: 0, points: 0, wobble: 0 });
   }
+  const particles = [];
+  for (let index = 0; index < PARTICLE_POOL; index += 1) {
+    particles.push({ active: false, x: 0, y: 0, vx: 0, vy: 0, life: 0, maxLife: 1, size: 0 });
+  }
   const state = {
     player,
     farmer,
     things,
+    particles,
     score: 0,
     distance: 0,
     lives: LIVES,
@@ -85,6 +93,7 @@ export function createWorld(random) {
     escaped: false,
     obstacleTimer: 1.1,
     pickupTimer: 0.7,
+    dustTimer: 0,
     scroll: 0,
     lastPickup: '',
   };
@@ -103,6 +112,7 @@ export function createWorld(random) {
     farmer.gap = FARMER.startGap;
     farmer.runPhase = 0;
     for (const thing of things) thing.active = false;
+    for (const particle of particles) particle.active = false;
     state.score = 0;
     state.distance = 0;
     state.lives = LIVES;
@@ -113,9 +123,33 @@ export function createWorld(random) {
     state.escaped = false;
     state.obstacleTimer = 1.1;
     state.pickupTimer = 0.7;
+    state.dustTimer = 0;
     state.scroll = 0;
     state.lastPickup = '';
     pickupPoints = 0;
+  }
+
+  function freeParticle() {
+    for (let index = 0; index < particles.length; index += 1) {
+      if (!particles[index].active) return particles[index];
+    }
+    return null;
+  }
+
+  /** A puff of dust at the turkey's feet: a soft kick-up while running, a burst on landing. */
+  function spawnDust(count, spread) {
+    for (let index = 0; index < count; index += 1) {
+      const particle = freeParticle();
+      if (particle === null) return;
+      particle.active = true;
+      particle.x = player.x + 8 + random() * 30;
+      particle.y = FIELD.groundY - 4 - random() * 8;
+      particle.vx = -40 - random() * 60;
+      particle.vy = -30 - random() * 50;
+      particle.maxLife = 0.4 + random() * 0.3;
+      particle.life = particle.maxLife;
+      particle.size = (4 + random() * 6) * spread;
+    }
   }
 
   function freeThing() {
@@ -258,6 +292,16 @@ export function createWorld(random) {
     if (player.stumbleTime > 0) player.stumbleTime -= dt;
     if (player.invulnerable > 0) player.invulnerable = Math.max(0, player.invulnerable - dt);
 
+    // Dust: a burst on landing, and a steady kick-up while the turkey runs on the ground.
+    if (events & EVENT_LAND) spawnDust(6, 1.4);
+    else if (player.y + player.height >= groundY - 0.5 && !player.ducking) {
+      state.dustTimer -= dt;
+      if (state.dustTimer <= 0) {
+        spawnDust(1, 1);
+        state.dustTimer = 0.12;
+      }
+    }
+
     // The scroll is the escape: distance grows, and the score is distance plus pickups.
     const advance = (state.speed * dt) / PX_PER_METRE;
     state.distance += advance;
@@ -319,6 +363,18 @@ export function createWorld(random) {
           events |= EVENT_CAUGHT;
         }
       }
+    }
+
+    // The dust drifts with the world and fades.
+    for (let index = 0; index < particles.length; index += 1) {
+      const particle = particles[index];
+      if (!particle.active) continue;
+      particle.x -= state.speed * dt;
+      particle.x += particle.vx * dt;
+      particle.y += particle.vy * dt;
+      particle.vy += 60 * dt;
+      particle.life -= dt;
+      if (particle.life <= 0 || particle.x < -20) particle.active = false;
     }
 
     // The forest gate: reaching it ends the run in freedom.

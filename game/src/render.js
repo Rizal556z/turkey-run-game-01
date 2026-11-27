@@ -384,11 +384,19 @@ export function createRenderer(canvas) {
       context.fillText('FREEDOM', gateX + 83, FIELD.groundY - 212);
     }
 
-    // Ground, fence posts and pumpkins scrolling past.
+    // Ground, fence posts and pumpkins scrolling past, and the dust the turkey kicks up.
     context.fillStyle = stage.ground;
     context.fillRect(0, FIELD.groundY, FIELD.width, FIELD.height - FIELD.groundY);
     context.fillStyle = stage.grass;
     context.fillRect(0, FIELD.groundY, FIELD.width, 10);
+    for (let index = 0; index < state.particles.length; index += 1) {
+      const particle = state.particles[index];
+      if (!particle.active) continue;
+      context.globalAlpha = 0.35 * (particle.life / particle.maxLife);
+      context.fillStyle = '#d8c9a8';
+      ellipse(particle.x, particle.y, particle.size, particle.size * 0.7);
+    }
+    context.globalAlpha = 1;
     context.fillStyle = '#6b4423';
     for (let x = -((state.scroll * 0.9) % 130); x < FIELD.width; x += 130) {
       context.fillRect(x, FIELD.groundY - 34, 8, 44);
@@ -409,16 +417,29 @@ export function createRenderer(canvas) {
     text(scoreLabel(state.score), 24, 18, 30, PALETTE.text, 'left');
     text(distanceLabel(`${Math.floor(state.distance)} / ${ESCAPE_DISTANCE}m`), FIELD.width / 2, 18, 30, PALETTE.text, 'center');
     text(state.stage.name, FIELD.width - 24, 18, 24, PALETTE.muted, 'right');
-    // Lives as little turkey heads.
+    // Lives as little turkey heads: a brown body, a white head, an orange beak.
     for (let life = 0; life < LIVES; life += 1) {
-      const x = FIELD.width - 24 - (LIVES - life) * (LIFE_SIZE + LIFE_GAP);
-      context.fillStyle = life < state.lives ? PALETTE.turkeyBody : 'rgba(255, 246, 229, 0.25)';
+      const cx = FIELD.width - 24 - (LIVES - life) * (LIFE_SIZE + LIFE_GAP) + LIFE_SIZE / 2;
+      const cy = 64;
+      const alive = life < state.lives;
+      context.fillStyle = alive ? PALETTE.turkeyBody : 'rgba(255, 246, 229, 0.25)';
       context.beginPath();
-      context.arc(x + LIFE_SIZE / 2, 66, LIFE_SIZE / 2, 0, Math.PI * 2);
+      context.arc(cx, cy + 5, LIFE_SIZE / 2 - 2, 0, Math.PI * 2);
       context.fill();
-      if (life < state.lives) {
+      if (alive) {
+        context.fillStyle = PALETTE.head;
+        context.beginPath();
+        context.arc(cx + 5, cy - 3, 6, 0, Math.PI * 2);
+        context.fill();
+        context.fillStyle = PALETTE.beak;
+        context.beginPath();
+        context.moveTo(cx + 10, cy - 5);
+        context.lineTo(cx + 18, cy - 1);
+        context.lineTo(cx + 10, cy + 1);
+        context.closePath();
+        context.fill();
         context.fillStyle = PALETTE.wattle;
-        context.fillRect(x + LIFE_SIZE / 2 - 2, 66 + 6, 4, 8);
+        context.fillRect(cx + 9, cy + 3, 3, 5);
       }
     }
     // Progress bar to freedom, with the farmer's warning when he is close.
